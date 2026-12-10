@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cazador de Colores</title>
+<style>
+  :root {
+    --bg: #2a2a2a;
+    --panel: #343434;
+    --text: #ececec;
+    --muted: #a8a8a8;
+    --accent: #e0e0e0;
+    --ok: #9fd39f;
+    --bad: #e7a3a3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 16px;
+  }
+  main { width: 100%; max-width: 520px; }
+  h1 { font-size: 1.8rem; margin: 8px 0 4px; letter-spacing: .5px; }
+  h2 { font-size: 1.2rem; margin: 20px 0 8px; }
+  p { line-height: 1.5; color: var(--muted); }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  button {
+    font: inherit;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 20px;
+    cursor: pointer;
+    background: var(--accent);
+    color: #1d1d1d;
+    font-weight: 600;
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid #5a5a5a; font-weight: 500; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .tips { background: var(--panel); border-radius: 12px; padding: 12px 16px; margin: 16px 0; }
+  .tips li { color: var(--muted); margin: 4px 0; }
+  .hud { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
+  .progress { height: 6px; background: #444; border-radius: 3px; overflow: hidden; margin-bottom: 14px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    aspect-ratio: 1;
+    padding: 14px;
+    background: #808080; /* gris neutro para no sesgar la adaptación */
+    border-radius: 16px;
+  }
+  .tile { border-radius: 12px; cursor: pointer; transition: transform .1s; border: none; padding: 0; }
+  .tile:hover { transform: scale(1.04); }
+  .row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .feedback { text-align: center; height: 1.6em; margin-top: 10px; font-weight: 600; }
+  .feedback.ok { color: var(--ok); }
+  .feedback.bad { color: var(--bad); }
+  .bar-row { margin: 12px 0; }
+  .bar-label { display: flex; justify-content: space-between; font-size: .95rem; }
+  .bar { height: 10px; background: #444; border-radius: 5px; overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .verdict { background: var(--panel); border-radius: 12px; padding: 14px 16px; margin: 16px 0; }
+  .verdict p { color: var(--text); margin: 6px 0; }
+  .disclaimer { font-size: .85rem; }
+  footer { margin-top: 24px; font-size: .8rem; color: #777; text-align: center; }
+
+  /* ================= PORTADA ================= */
+  body.on-intro { background: #1b1035; }
+  body.on-intro footer { display: none; }
+  #intro { position: relative; padding-bottom: 8px; }
+  #intro h2 { font-family: "Baloo 2", system-ui, sans-serif; }
+
+  .blobs { position: fixed; inset: 0; overflow: hidden; z-index: -1; pointer-events: none; }
+  .blob { position: absolute; width: 55vmax; height: 55vmax; border-radius: 50%;
+          filter: blur(70px); opacity: .55; animation: drift 18s ease-in-out infinite alternate; }
+  .b1 { background: #ff4f8b; top: -20vmax; left: -15vmax; }
+  .b2 { background: #ffb800; top: 10vh; right: -25vmax; animation-delay: -4s; }
+  .b3 { background: #00c2a8; bottom: -25vmax; left: -10vmax; animation-delay: -8s; }
+  .b4 { background: #4f6bff; bottom: -15vmax; right: -20vmax; animation-delay: -12s; }
+  .b5 { background: #a54fff; top: 35vh; left: 20vw; width: 35vmax; height: 35vmax; animation-delay: -6s; }
+  @keyframes drift {
+    from { transform: translate(0, 0) scale(1); }
+    to   { transform: translate(6vw, 5vh) scale(1.15); }
+  }
+
+  .hero { text-align: center; padding-top: 8px; }
+  .school-tag { display: inline-block; padding: 6px 14px; border-radius: 999px;
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
+    font-size: .8rem; letter-spacing: 1px; text-transform: uppercase; color: #fff; backdrop-filter: blur(6px); }
+  .title { font-family: "Baloo 2", system-ui, sans-serif; font-weight: 800; line-height: .95;
+    font-size: clamp(2.8rem, 13vw, 4.4rem); margin: 18px 0 6px; }
+  .title .word { display: block; }
+  .title .word.small { font-size: .45em; color: #fff; opacity: .85; margin: 4px 0; }
+  .title .word span { display: inline-block; animation: bounce 2.4s ease-in-out infinite;
+    text-shadow: 0 4px 0 rgba(0,0,0,.25); }
+  .title .word span:nth-child(7n+1) { color: #ff4f8b; animation-delay: 0s; }
+  .title .word span:nth-child(7n+2) { color: #ff8a3d; animation-delay: .1s; }
+  .title .word span:nth-child(7n+3) { color: #ffd23f; animation-delay: .2s; }
+  .title .word span:nth-child(7n+4) { color: #3ee08f; animation-delay: .3s; }
+  .title .word span:nth-child(7n+5) { color: #3ec9ff; animation-delay: .4s; }
+  .title .word span:nth-child(7n+6) { color: #7d7bff; animation-delay: .5s; }
+  .title .word span:nth-child(7n+7) { color: #d36bff; animation-delay: .6s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-8px); } }
+  .tagline { color: #fff; font-size: 1.1rem; margin: 6px 0 18px; }
+
+  .demo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 200px; margin: 0 auto 22px;
+    padding: 10px; border-radius: 18px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2);
+    transform: rotate(-4deg); box-shadow: 0 12px 30px rgba(0,0,0,.3); }
+  .demo i { aspect-ratio: 1; border-radius: 9px; background: #ff8a3d; }
+  .demo i.odd { background: #ff6a3d; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,255,255,.7); }
+                     50% { transform: scale(1.12); box-shadow: 0 0 0 6px rgba(255,255,255,0); } }
+
+  .card { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-radius: 18px;
+    padding: 14px 18px; margin: 14px 0; backdrop-filter: blur(10px); }
+  .card h2 { margin: 0 0 6px; color: #fff; font-size: 1.25rem; }
+  .card p, .card li { color: #f1ecff; }
+  .card ul { margin: 6px 0 0; padding-left: 20px; }
+  .card li { margin: 4px 0; }
+
+  .levels-title { text-align: center; color: #fff; font-size: 1.5rem; margin: 22px 0 10px; }
+  .levels { display: grid; gap: 12px; }
+  .level-card { display: grid; grid-template-columns: 56px 1fr auto; grid-template-rows: auto auto;
+    column-gap: 14px; align-items: center; text-align: left; padding: 14px 16px; border-radius: 18px;
+    color: #fff; font-weight: 400; box-shadow: 0 8px 20px rgba(0,0,0,.25);
+    transition: transform .15s, box-shadow .15s; }
+  .level-card:hover { transform: translateY(-3px) scale(1.01); box-shadow: 0 14px 28px rgba(0,0,0,.35); }
+  .level-card:active { transform: scale(.98); }
+  .lv1 { background: linear-gradient(135deg, #00b894, #3ec9ff); }
+  .lv2 { background: linear-gradient(135deg, #ff8a3d, #ff4f8b); }
+  .lv3 { background: linear-gradient(135deg, #7d5bff, #d36bff); }
+  .lv-num { grid-row: 1 / 3; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px;
+    background: rgba(255,255,255,.25); font-family: "Baloo 2", system-ui, sans-serif; font-size: 2rem; font-weight: 800; }
+  .lv-name { font-family: "Baloo 2", system-ui, sans-serif; font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
+  .lv-desc { grid-column: 2; font-size: .9rem; opacity: .95; }
+  .lv-dots { grid-column: 3; grid-row: 1 / 3; font-size: .9rem; letter-spacing: 2px; opacity: .9; }
+
+  .credits { text-align: center; margin: 26px 0 10px; color: #fff; }
+  .credits p { color: #f1ecff; margin: 2px 0; }
+  .palette { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; }
+  .palette i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); }
+  .palette i:nth-child(1) { background: #ff4f8b; } .palette i:nth-child(2) { background: #ff8a3d; }
+  .palette i:nth-child(3) { background: #ffd23f; } .palette i:nth-child(4) { background: #3ee08f; }
+  .palette i:nth-child(5) { background: #3ec9ff; } .palette i:nth-child(6) { background: #7d7bff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .blob, .title .word span, .demo i.odd { animation: none; }
+  }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<main>
+
+  <!-- Pantalla de inicio -->
+  <section id="intro" class="screen active">
+    <!-- Fondo de manchas de color animadas (sólo en la portada) -->
+    <div class="blobs" aria-hidden="true">
+      <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+      <span class="blob b4"></span><span class="blob b5"></span>
+    </div>
+
+    <header class="hero">
+      <div class="school-tag">ESRN N° 21 · Artes Visuales</div>
+      <h1 class="title" aria-label="Cazador de Colores">
+        <span class="word"><span>C</span><span>a</span><span>z</span><span>a</span><span>d</span><span>o</span><span>r</span></span>
+        <span class="word small">de</span>
+        <span class="word"><span>C</span><span>o</span><span>l</span><span>o</span><span>r</span><span>e</span><span>s</span></span>
+      </h1>
+      <p class="tagline">¿Tus ojos pueden encontrar el color escondido?</p>
+
+      <!-- Mini demostración: un cuadrado distinto que late -->
+      <div class="demo" aria-hidden="true">
+        <i></i><i></i><i></i><i></i>
+        <i></i><i></i><i class="odd"></i><i></i>
+        <i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i>
+      </div>
+    </header>
+
+    <div class="card how">
+      <h2>🎯 Cómo se juega</h2>
+      <p>En cada ronda aparecen <strong>16 cuadrados</strong>. Uno tiene un color apenas distinto:
+        <strong>¡tocalo lo más rápido que puedas!</strong> Si no notás ninguna diferencia, apretá
+        «No veo diferencia» en vez de adivinar.</p>
+    </div>
+
+    <h2 class="levels-title">Elegí tu nivel</h2>
+    <div class="levels">
+      <button id="startBtn" class="level-card lv1">
+        <span class="lv-num">1</span>
+        <span class="lv-name">Explorador</span>
+        <span class="lv-desc">Contraste normal. Detecta el daltonismo.</span>
+        <span class="lv-dots">●○○</span>
+      </button>
+      <button id="startL2Btn" class="level-card lv2">
+        <span class="lv-num">2</span>
+        <span class="lv-name">Detective</span>
+        <span class="lv-desc">Mitad de contraste. Detecta deficiencias leves.</span>
+        <span class="lv-dots">●●○</span>
+      </button>
+      <button id="startL3Btn" class="level-card lv3">
+        <span class="lv-num">3</span>
+        <span class="lv-name">Ojo de Águila</span>
+        <span class="lv-desc">Un cuarto del contraste. ¡Un verdadero desafío!</span>
+        <span class="lv-dots">●●●</span>
+      </button>
+    </div>
+
+    <div class="card tips-card">
+      <h2>💡 Antes de empezar</h2>
+      <ul>
+        <li>Subí el brillo y desactivá el modo nocturno o el filtro de luz azul.</li>
+        <li>Evitá reflejos y luces de colores fuertes.</li>
+        <li>Mirá la pantalla de frente.</li>
+      </ul>
+    </div>
+
+    <div class="credits">
+      <div class="palette" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p>Un juego creado por <strong>David Fuster</strong></p>
+      <p>Lenguajes Artísticos · Artes Visuales</p>
+      <p><strong>ESRN N° 21</strong></p>
+    </div>
+  </section>
+
+  <!-- Pantalla de juego -->
+  <section id="game" class="screen">
+    <div class="hud">
+      <span id="levelLabel"><strong>Nivel 1</strong></span>
+      <span id="roundLabel">Ronda 1 / 34</span>
+      <span id="scoreLabel">Puntos: 0</span>
+    </div>
+    <div class="progress"><div id="progressBar"></div></div>
+    <div id="grid" class="grid" role="grid" aria-label="Cuadrícula de colores"></div>
+    <div id="feedback" class="feedback"></div>
+    <div class="row"><button id="noDiffBtn" class="secondary">No veo diferencia</button></div>
+  </section>
+
+  <!-- Pantalla de resultados -->
+  <section id="results" class="screen">
+    <h1 id="resultsTitle">Resultados</h1>
+    <p id="finalScore"></p>
+    <div id="bars"></div>
+    <div id="verdict" class="verdict"></div>
+    <p class="disclaimer">Este juego es una prueba de detección orientativa y <strong>no es un diagnóstico médico</strong>.
+      Las pantallas reproducen el color de forma distinta. Si el resultado sugiere una deficiencia, consultá a un
+      oftalmólogo u optómetra, que puede hacer pruebas clínicas (Ishihara, anomaloscopio, Farnsworth D-15).</p>
+    <div class="row">
+      <button id="nextLevelBtn">Pasar al nivel 2 →</button>
+      <button id="retryBtn" class="secondary">Repetir este nivel</button>
+      <button id="menuBtn" class="secondary">Menú</button>
+    </div>
+  </section>
+
+  <footer>Cazador de Colores · David Fuster · Lenguajes Artísticos – Artes Visuales · ESRN N° 21<br>Los colores se generan con estímulos que aíslan cada tipo de cono (L, M y S) del ojo.</footer>
+</main>
+
+<script>
+/* =========================================================
+   Base científica
+   - El ojo tiene tres conos: L (rojo), M (verde) y S (azul).
+   - Protanopía = falta/defecto de L; deuteranopía = de M; tritanopía = de S.
+   - Si dos colores sólo difieren en la respuesta de UN tipo de cono,
+     una persona a la que le falta ese cono los ve iguales.
+   - Por eso cada ronda genera un "distinto" que varía sólo L, sólo M o sólo S,
+     con distintos niveles de dificultad (contraste).
+   ========================================================= */
+
+// Matriz RGB lineal -> LMS (Viénot, Brettel y Mollon, 1999)
+const RGB2LMS = [
+  [17.8824,   43.5161,  4.11935],
+  [3.45565,   27.1554,  3.86714],
+  [0.0299566, 0.184309, 1.46709]
+];
+const LMS2RGB = invert3(RGB2LMS);
+
+function invert3(m) {
+  const [a, b, c] = m[0], [d, e, f] = m[1], [g, h, i] = m[2];
+  const A = e*i - f*h, B = -(d*i - f*g), C = d*h - e*g;
+  const det = a*A + b*B + c*C;
+  return [
+    [A/det, -(b*i - c*h)/det, (b*f - c*e)/det],
+    [B/det, (a*i - c*g)/det, -(a*f - c*d)/det],
+    [C/det, -(a*h - b*g)/det, (a*e - b*d)/det]
+  ];
+}
+const mul = (m, v) => m.map(r => r[0]*v[0] + r[1]*v[1] + r[2]*v[2]);
+const linToSrgb = x => x <= 0.0031308 ? 12.92*x : 1.055*Math.pow(x, 1/2.4) - 0.055;
+const inGamut = rgb => rgb.every(x => x >= 0.02 && x <= 0.98);
+const toCss = rgb => 'rgb(' + rgb.map(x => Math.round(linToSrgb(Math.min(1, Math.max(0, x))) * 255)).join(',') + ')';
+
+// Niveles de contraste de cono (de fácil a difícil)
+const LEVELS = {
+  protan: [0.20, 0.14, 0.10, 0.07, 0.05],
+  deutan: [0.20, 0.14, 0.10, 0.07, 0.05],
+  tritan: [0.70, 0.50, 0.35, 0.25, 0.18],
+  control: [0.30]   // diferencia de brillo: la ve todo el mundo
+};
+const AXIS_INDEX = { protan: 0, deutan: 1, tritan: 2 };
+const AXIS_NAMES = {
+  protan: 'Rojo (conos L) · protán',
+  deutan: 'Verde (conos M) · deután',
+  tritan: 'Azul (conos S) · tritán'
+};
+
+// Genera el color base y el distinto para un eje y un contraste
+function makeStimulus(axis, contrast) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    // Gris con un tinte aleatorio leve para que no sea siempre igual
+    const base = [0.2, 0.2, 0.2].map(x => x + (Math.random() - 0.5) * 0.06);
+    const lms = mul(RGB2LMS, base);
+    const delta = [0, 0, 0];
+    if (axis === 'control') {
+      delta[0] = lms[0]*contrast; delta[1] = lms[1]*contrast; delta[2] = lms[2]*contrast;
+    } else {
+      const k = AXIS_INDEX[axis];
+      delta[k] = lms[k] * contrast;
+    }
+    // Repartimos la diferencia a ambos lados del color base
+    const sign = Math.random() < 0.5 ? 1 : -1;
+    const a = mul(LMS2RGB, lms.map((x, j) => x - sign * delta[j] / 2));
+    const b = mul(LMS2RGB, lms.map((x, j) => x + sign * delta[j] / 2));
+    if (inGamut(a) && inGamut(b)) return { normal: a, odd: b };
+  }
+  return null;
+}
+
+// Pequeña variación de brillo en cada cuadrado para que no se pueda
+// encontrar el distinto sólo por luminosidad.
+const jitter = rgb => { const s = 1 + (Math.random() - 0.5) * 0.05; return rgb.map(x => x * s); };
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// Nivel 1 = contraste original; nivel 2 = la mitad; nivel 3 = la mitad del nivel 2 (un cuarto).
+// Las rondas de control NO se reducen: siguen siendo fáciles para verificar
+// que la pantalla esté bien y que el jugador no responda al azar.
+const LEVEL_FACTOR = { 1: 1, 2: 0.5, 3: 0.25 };
+const MAX_LEVEL = 3;
+
+function buildRounds(gameLevel) {
+  const factor = LEVEL_FACTOR[gameLevel];
+  const rounds = [];
+  for (const axis of ['protan', 'deutan', 'tritan']) {
+    LEVELS[axis].forEach((c, level) => {
+      rounds.push({ axis, contrast: c * factor, level });
+      rounds.push({ axis, contrast: c * factor, level });
+    });
+  }
+  for (let i = 0; i < 4; i++) rounds.push({ axis: 'control', contrast: LEVELS.control[0], level: 0 });
+  shuffle(rounds);
+  // Las primeras dos rondas son fáciles para "entrar en calor"
+  rounds.unshift(...rounds.splice(rounds.findIndex(r => r.axis === 'control'), 1));
+  return rounds;
+}
+
+// ---------- Estado del juego ----------
+let rounds = [], current = 0, score = 0, results = [], roundStart = 0, oddIndex = -1, locked = false;
+let gameLevel = 1;
+const levelSummary = {};   // guarda el % de aciertos por eje de cada nivel jugado
+
+const $ = id => document.getElementById(id);
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $(id).classList.add('active');
+  // La portada es colorida; el juego y los resultados vuelven al gris neutro
+  document.body.classList.toggle('on-intro', id === 'intro');
+  window.scrollTo(0, 0);
+}
+document.body.classList.add('on-intro');
+
+function startGame(level) {
+  gameLevel = level;
+  rounds = buildRounds(gameLevel);
+  $('levelLabel').innerHTML = `<strong>Nivel ${gameLevel}</strong>`;
+  current = 0; score = 0; results = [];
+  show('game');
+  nextRound();
+}
+
+function nextRound() {
+  locked = false;
+  $('feedback').textContent = '';
+  $('feedback').className = 'feedback';
+  if (current >= rounds.length) return showResults();
+
+  const r = rounds[current];
+  const stim = makeStimulus(r.axis, r.contrast);
+  oddIndex = Math.floor(Math.random() * 16);
+
+  const grid = $('grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const t = document.createElement('button');
+    t.className = 'tile';
+    t.setAttribute('aria-label', 'Cuadrado ' + (i + 1));
+    t.style.background = toCss(jitter(i === oddIndex ? stim.odd : stim.normal));
+    t.addEventListener('click', () => answer(i));
+    grid.appendChild(t);
+  }
+  $('roundLabel').textContent = `Ronda ${current + 1} / ${rounds.length}`;
+  $('scoreLabel').textContent = `Puntos: ${score}`;
+  $('progressBar').style.width = (current / rounds.length * 100) + '%';
+  roundStart = performance.now();
+}
+
+function answer(i) {
+  if (locked) return;
+  locked = true;
+  const r = rounds[current];
+  const ms = performance.now() - roundStart;
+  const correct = i === oddIndex;
+  results.push({ ...r, correct, ms });
+
+  if (correct) {
+    const base = 10 * gameLevel;   // nivel 2 vale el doble, nivel 3 el triple
+    const bonus = Math.max(0, Math.round((5000 - ms) / 100));
+    score += base + bonus;
+    $('feedback').textContent = `¡Bien! +${base + bonus}`;
+    $('feedback').className = 'feedback ok';
+  } else {
+    $('feedback').textContent = i === -1 ? 'Era este 👇' : 'No era ese';
+    $('feedback').className = 'feedback bad';
+    const odd = $('grid').children[oddIndex];
+    odd.style.outline = '3px solid #fff';
+  }
+  current++;
+  setTimeout(nextRound, correct ? 450 : 1100);
+}
+
+function showResults() {
+  show('results');
+  $('resultsTitle').textContent = `Resultados · Nivel ${gameLevel}`;
+  $('finalScore').textContent = `Puntaje final: ${score} puntos.`;
+  $('nextLevelBtn').style.display = gameLevel < MAX_LEVEL ? '' : 'none';
+  $('nextLevelBtn').textContent = `Pasar al nivel ${gameLevel + 1} →`;
+
+  const stats = {};
+  for (const axis of ['protan', 'deutan', 'tritan', 'control']) {
+    const rs = results.filter(r => r.axis === axis);
+    stats[axis] = { hits: rs.filter(r => r.correct).length, total: rs.length };
+    stats[axis].pct = Math.round(stats[axis].hits / stats[axis].total * 100);
+  }
+
+  $('bars').innerHTML = ['protan', 'deutan', 'tritan'].map(axis => `
+    <div class="bar-row">
+      <div class="bar-label"><span>${AXIS_NAMES[axis]}</span><span>${stats[axis].hits}/${stats[axis].total}</span></div>
+      <div class="bar"><div style="width:${stats[axis].pct}%"></div></div>
+    </div>`).join('');
+
+  levelSummary[gameLevel] = stats;
+  $('verdict').innerHTML = gameLevel === 1 ? interpret(stats)
+                         : gameLevel === 2 ? interpretLevel2(stats)
+                         : interpretLevel3(stats);
+}
+
+// Línea que compara los niveles jugados en esta sesión
+function comparisonLine() {
+  const played = Object.keys(levelSummary).sort();
+  if (played.length < 2) return '';
+  const fmt = (lv, f) => `N${lv} ${f(levelSummary[lv])}%`;
+  const rg = s => Math.round((s.protan.pct + s.deutan.pct) / 2);
+  return `<p style="color:var(--muted)">Rojo-verde: ${played.map(l => fmt(l, rg)).join(' → ')}<br>
+          Azul: ${played.map(l => fmt(l, s => s.tritan.pct)).join(' → ')}</p>`;
+}
+
+// Nivel 3: diferencias al límite de lo que muestra una pantalla común (3-4 unidades de 255).
+// Es sobre todo un desafío: fallar acá es normal y por sí solo no indica daltonismo.
+function interpretLevel3(s) {
+  const out = [];
+  if (s.control.hits < 3) {
+    out.push('<p>⚠️ Fallaste rondas de control que casi todos aciertan. Revisá el brillo y los filtros de la pantalla y volvé a jugar.</p>');
+  }
+  const rg = (s.protan.pct + s.deutan.pct) / 2, t = s.tritan.pct;
+  const all = (s.protan.hits + s.deutan.hits + s.tritan.hits) / 30 * 100;
+  if (all >= 70) {
+    out.push('<p>🏆 ¡Impresionante! Distinguís diferencias de color mínimas. Tu visión del color es excelente.</p>');
+  } else if (all >= 40) {
+    out.push('<p>👏 Muy buen resultado. En este nivel las diferencias están al límite de lo que puede mostrar la pantalla, y fallar varias es normal.</p>');
+  } else {
+    out.push('<p>Este nivel es muy exigente: la mayoría de las personas con visión normal también falla muchas rondas. <strong>Este resultado por sí solo no indica daltonismo</strong>; para eso fijate en los niveles 1 y 2.</p>');
+  }
+  // Señal útil: un eje muy por debajo de los otros
+  if (t >= 50 && rg + 40 <= t) {
+    out.push('<p>Notamos que el eje <strong>rojo-verde</strong> te costó bastante más que el azul. Si en el nivel 2 pasó lo mismo, vale la pena una consulta.</p>');
+  } else if (rg >= 50 && t + 40 <= rg) {
+    out.push('<p>El eje <strong>azul</strong> te costó más que el rojo-verde. Suele deberse a filtros de luz azul de la pantalla.</p>');
+  }
+  out.push(comparisonLine());
+  return out.join('');
+}
+
+// Nivel 2: diferencias muy sutiles. Una persona con visión normal también puede
+// fallar algunas, así que los umbrales son más permisivos que en el nivel 1.
+function interpretLevel2(s) {
+  const out = [];
+  if (s.control.hits < 3) {
+    out.push('<p>⚠️ Fallaste rondas de control que casi todos aciertan. Revisá el brillo y los filtros de la pantalla y volvé a jugar.</p>');
+  }
+  const p = s.protan.pct, d = s.deutan.pct, t = s.tritan.pct;
+  const rg = (p + d) / 2;
+  let flagged = false;
+
+  if (rg < 35) {
+    flagged = true;
+    let tipo = '';
+    if (p + 20 <= d) tipo = ', con un patrón más parecido al tipo <strong>protán</strong> (rojo)';
+    else if (d + 20 <= p) tipo = ', con un patrón más parecido al tipo <strong>deután</strong> (verde)';
+    out.push(`<p>Con contrastes bajos te costó mucho el eje <strong>rojo-verde</strong>${tipo}. Puede indicar una <strong>deficiencia leve</strong> (anomalía) que el nivel 1 no alcanza a detectar.</p>`);
+  } else if (rg < 55) {
+    flagged = true;
+    out.push('<p>Algunas dificultades en el eje <strong>rojo-verde</strong> con contrastes bajos. Puede ser una deficiencia muy leve o simplemente el límite de la pantalla. Repetí la prueba en otro dispositivo para comparar.</p>');
+  }
+  if (t < 35) {
+    flagged = true;
+    out.push('<p>Dificultades en el eje <strong>azul-amarillo</strong> con contrastes bajos. Es poco frecuente y suele deberse a filtros de luz azul de la pantalla.</p>');
+  }
+  if (!flagged) {
+    out.push('<p>✅ Superaste el nivel difícil: distinguís diferencias de color muy sutiles en los tres ejes.</p>');
+  }
+  out.push(comparisonLine());
+  return out.join('');
+}
+
+function interpret(s) {
+  const out = [];
+  if (s.control.hits < 3) {
+    out.push('<p>⚠️ Fallaste rondas de control que casi todos aciertan. El resultado puede no ser fiable: revisá el brillo y los filtros de la pantalla y volvé a jugar.</p>');
+  }
+  const p = s.protan.pct, d = s.deutan.pct, t = s.tritan.pct;
+  const rg = (p + d) / 2;
+  let flagged = false;
+
+  if (rg < 50) {
+    flagged = true;
+    let tipo = 'sin poder distinguir bien el subtipo';
+    if (p + 20 <= d) tipo = 'con un patrón más parecido al tipo <strong>protán</strong> (rojo)';
+    else if (d + 20 <= p) tipo = 'con un patrón más parecido al tipo <strong>deután</strong> (verde)';
+    out.push(`<p>Tus respuestas sugieren una posible <strong>deficiencia rojo-verde</strong>, ${tipo}. Es el tipo más común (alrededor de 1 de cada 12 hombres y 1 de cada 200 mujeres).</p>`);
+  } else if (rg < 75) {
+    flagged = true;
+    out.push('<p>Tuviste algunas dificultades en el eje <strong>rojo-verde</strong>. Podría tratarse de una deficiencia leve (anomalía) o de las condiciones de la pantalla. Conviene repetir la prueba.</p>');
+  }
+  if (t < 50) {
+    flagged = true;
+    out.push('<p>Tuviste dificultades en el eje <strong>azul-amarillo</strong> (tritán). Es poco frecuente y también puede deberse a filtros de luz azul en la pantalla.</p>');
+  }
+  if (!flagged) {
+    out.push('<p>✅ Distinguiste bien los colores en los tres ejes. No hay indicios de daltonismo en esta prueba.</p>');
+  }
+  return out.join('');
+}
+
+$('startBtn').addEventListener('click', () => startGame(1));
+$('startL2Btn').addEventListener('click', () => startGame(2));
+$('startL3Btn').addEventListener('click', () => startGame(3));
+$('nextLevelBtn').addEventListener('click', () => startGame(gameLevel + 1));
+$('retryBtn').addEventListener('click', () => startGame(gameLevel));
+$('menuBtn').addEventListener('click', () => show('intro'));
+$('noDiffBtn').addEventListener('click', () => answer(-1));
+</script>
+</body>
+</html>
